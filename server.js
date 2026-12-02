@@ -503,7 +503,7 @@ if (require.main === module) {
     await initializeDatabase()
     const server = createServer({ publicUrl: config.publicUrl, branding, tls: config.tls })
     server.on('error', error => { console.error('后台启动失败：' + error.message); process.exitCode = 1 })
-    server.listen(config.port, config.host, () => console.log(branding.name + '管理后台（MySQL）' + config.publicUrl + '/admin/'))
+    server.listen(config.port, config.host, () => console.log(branding.name + '管理后台（MySQL）' + config.publicUrl + '/'))
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close())
   }).catch(error => { console.error('后台启动失败：' + error.message); process.exitCode = 1 })
 }
