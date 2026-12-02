@@ -41,7 +41,33 @@ BACKEND_URL="http://127.0.0.1:3100"
 - `PORT` 是 Node.js 服务端口。
 - `BACKEND_URL` 是浏览器访问的协议、域名或 IP 及对外端口，不带 `/admin/`。IP 示例为 `http://192.0.2.10:3100`，域名示例为 `https://admin.example.com`。后台入口为该地址加 `/admin/`。
 
-域名需解析到部署服务器；HTTPS 由 Nginx 等反向代理终止并转发到 Node.js 的监听地址。域名和证书配置不由 `.env` 自动创建。后台按 BACKEND_URL 校验浏览器请求来源，HTTPS 模式使用 Secure 会话 Cookie。小程序的接口地址仍在其自身 `utils/api.js` 中配置。
+域名需解析到部署服务器；可由 Nginx 等反向代理终止 HTTPS，也可使用下面的 Node.js HTTPS 配置。域名和证书配置不由 `.env` 自动创建。后台按 BACKEND_URL 校验浏览器请求来源，HTTPS 模式使用 Secure 会话 Cookie。小程序的接口地址在其自身 `utils/api.js` 中配置。
+
+## Node.js 直接提供 HTTPS
+
+在 `.env` 同时填写证书和私钥路径，并将访问地址改为 HTTPS，重启服务生效：
+
+```env
+HOST=127.0.0.1
+PORT=3100
+BACKEND_URL="https://127.0.0.1:3100"
+HTTPS_CERT_FILE="storage/tls/localhost-cert.pem"
+HTTPS_KEY_FILE="storage/tls/localhost-key.pem"
+```
+
+证书为 PEM 格式，正式域名使用完整证书链；路径相对于 `backend/`，也支持绝对路径。最低支持 TLS 1.2。两个证书配置均留空时使用 HTTP，兼容已有的反向代理部署；只填写一个、文件缺失、证书无效或私钥不匹配时启动失败。HTTPS 证书配置下 `BACKEND_URL` 必须使用 HTTPS。
+
+本机调试证书可用以下命令生成，证书和私钥保存在已忽略提交的 `storage/tls/` 中：
+
+```sh
+mkdir -p storage/tls
+openssl req -x509 -newkey rsa:2048 -nodes -keyout storage/tls/localhost-key.pem -out storage/tls/localhost-cert.pem -days 365 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1' -addext 'basicConstraints=critical,CA:TRUE'
+chmod 600 storage/tls/localhost-key.pem
+```
+
+在 macOS 中打开 `storage/tls/localhost-cert.pem`，导入“钥匙串访问”，找到该 localhost 证书，在“信任”中设置为“始终信任”，按系统提示验证。随后重启微信开发者工具，并重新编译小程序。自行生成的证书仅用于本机测试；真机及正式发布需换成微信平台允许的 HTTPS 域名和有效证书，并配置合法域名。小程序 `utils/api.js` 的地址需与服务协议和端口一致。
+
+验证：`node tests/https.test.js`，测试使用临时证书和模拟数据，不访问业务数据库。
 
 ## 订单测试数据
 
