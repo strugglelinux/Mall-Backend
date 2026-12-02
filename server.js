@@ -296,6 +296,15 @@ function createServer(options = {}) {
       if (route === '/api/admin/uploads' && method === 'POST') { if (!account.is_super && !publicAccount(account).permissions.some(key => ['products.add', 'products.edit'].includes(key))) fail('没有上传商品图片权限', 403); return json(201, await saveUpload(req, uploadDirectory)) }
       if (route === '/api/admin/overview' && method === 'GET') return json(200, await store.getOverview())
       if (route === '/api/admin/options' && method === 'GET') return json(200, { categories: ['全部', ...(await store.getCategories()).map(item => item.name)], images: [...new Set(seedProducts.map(item => item.image).concat(await store.getImages()))] })
+      if (route === '/api/admin/product-preview' && method === 'POST') {
+        const body = await bodyOf(req)
+        const description = body.description === '' ? '' : cleanDescription(body.description, src => {
+          const uploaded = uploadPattern.exec(src)
+          const file = uploaded ? path.join(uploadDirectory, uploaded[1]) : /^\/assets\/[a-z-]+\.png$/.test(src) ? path.join(root, src) : null
+          return Boolean(file && fs.existsSync(file))
+        })
+        return json(200, { description })
+      }
       if (route === '/api/admin/categories' && method === 'GET') return json(200, await store.getCategoryPage(text(url.searchParams.get('keyword') || '', '搜索关键词', 100, false), paginationOf(url)))
       if (route === '/api/admin/categories' && method === 'POST') {
         requirePermission('categories.add')
