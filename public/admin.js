@@ -141,7 +141,7 @@ function findProduct(id) { return lists.products.rows.find(item => item.id === i
 function renderProducts() {
   const list = lists.products
   const products = list.loading || list.error ? [] : list.rows
-  $('#product-rows').innerHTML = products.map(item => '<tr><td data-label="商品"><div class="product-selection"><label class="product-pick"><input type="checkbox" data-select-product="' + esc(item.id) + '" aria-label="选择商品 ' + esc(item.name) + '" ' + (productSelection.has(item.id) ? 'checked' : '') + '></label>' + productCell(item) + '</div></td><td data-label="分类">' + esc(item.category) + '</td><td data-label="售价">' + money(item.price) + '</td><td data-label="库存">' + item.stock + '</td><td data-label="状态">' + badge(item.active ? '在售' : '已下架') + (item.isCarousel ? ' <span class="small-tag">轮播</span>' : '') + '</td><td data-label="操作"><button class="text-button" data-permission="products.edit" data-edit="' + esc(item.id) + '">编辑</button><button class="text-button" data-permission="' + (item.active ? 'products.unpublish' : 'products.publish') + '" data-toggle="' + esc(item.id) + '">' + (item.active ? '下架' : '上架') + '</button><button class="text-button" data-permission="' + (item.isCarousel ? 'products.carousel.unset' : 'products.carousel.set') + '" data-carousel="' + esc(item.id) + '">' + (item.isCarousel ? '取消轮播' : '设为轮播') + '</button><button class="text-button" data-permission="products.delete" data-product-delete="' + esc(item.id) + '">删除</button></td></tr>').join('')
+  $('#product-rows').innerHTML = products.map(item => '<tr><td data-label="商品"><div class="product-selection"><label class="product-pick"><input type="checkbox" data-select-product="' + esc(item.id) + '" aria-label="选择商品 ' + esc(item.name) + '" ' + (productSelection.has(item.id) ? 'checked' : '') + '></label>' + productCell(item) + '</div></td><td data-label="分类">' + esc(item.category) + '</td><td data-label="售价">' + money(item.price) + '</td><td data-label="库存">' + item.stock + '</td><td data-label="状态">' + badge(item.active ? '在售' : '已下架') + (item.isCarousel ? ' <span class="small-tag">轮播</span>' : '') + '</td><td data-label="操作"><button class="text-button" data-product-preview="' + esc(item.id) + '">预览</button><button class="text-button" data-permission="products.edit" data-edit="' + esc(item.id) + '">编辑</button><button class="text-button" data-permission="' + (item.active ? 'products.unpublish' : 'products.publish') + '" data-toggle="' + esc(item.id) + '">' + (item.active ? '下架' : '上架') + '</button><button class="text-button" data-permission="' + (item.isCarousel ? 'products.carousel.unset' : 'products.carousel.set') + '" data-carousel="' + esc(item.id) + '">' + (item.isCarousel ? '取消轮播' : '设为轮播') + '</button><button class="text-button" data-permission="products.delete" data-product-delete="' + esc(item.id) + '">删除</button></td></tr>').join('')
   renderListStatus('products'); renderProductBulk()
 }
 function renderProductBulk() {
@@ -277,6 +277,32 @@ async function editProduct(id) {
   else $('#image-preview').removeAttribute('src')
   $('#product-dialog').showModal()
 }
+let previewVersion = 0
+function productPreviewHtml(product) {
+  const image = /^(\/assets\/[a-z-]+\.png|\/uploads\/[a-f0-9]{32}\.(png|jpg))$/.test(product.image || '') ? product.image : ''
+  const description = product.description || ''
+  const details = /<\/?[a-z][^>]*>/i.test(description) ? description : esc(description).replace(/\n/g, '<br>')
+  const specs = [['款式', product.color], ['材质', product.material], ['规格', product.size]]
+  return '<article class="product-preview-card">' + (image ? '<img class="product-preview-image" src="' + esc(image) + '" alt="' + esc(product.name) + '">' : '<div class="product-preview-placeholder">待上传商品图片</div>') + '<div class="product-preview-info"><p class="overline">' + esc(product.category || '待选择分类') + '</p><div class="product-preview-title"><h3>' + esc(product.name || '待填写商品名称') + '</h3>' + (product.tag ? '<span class="small-tag">' + esc(product.tag) + '</span>' : '') + '</div><p class="muted">' + esc(product.subtitle) + '</p><div class="product-preview-price"><strong>' + money(Number.isFinite(product.price) ? product.price : 0) + '</strong><span class="muted">库存 ' + esc(product.stock || 0) + ' 件' + (product.shippingLabel ? ' · ' + esc(product.shippingLabel) : '') + '</span></div><dl class="product-preview-specs">' + specs.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + esc(value || '待填写') + '</dd></div>').join('') + '</dl><h4>商品详情</h4><div class="product-preview-description">' + (details || '<p class="muted">待填写商品详情</p>') + '</div>' + (Array.isArray(product.notes) && product.notes.length ? '<h4>温馨提示</h4><ul>' + product.notes.map(note => '<li>' + esc(note) + '</li>').join('') + '</ul>' : '') + '</div></article>'
+}
+async function previewProduct(id) {
+  if (state.uploading) { toast('图片正在上传，请稍候'); return }
+  const version = ++previewVersion, dialog = $('#product-preview-dialog')
+  $('#product-preview-content').innerHTML = ''; $('#product-preview-error').textContent = ''
+  if (!dialog.open) dialog.showModal()
+  try {
+    let product
+    if (id) product = await api('/api/admin/products/' + encodeURIComponent(id))
+    else {
+      syncDescription()
+      const values = Object.fromEntries(new FormData($('#product-form')))
+      product = { ...values, price: Math.round(Number(values.price) * 100), stock: Number(values.stock), notes: values.notes.split('\n').map(item => item.trim()).filter(Boolean) }
+      if (!$('#description-editor').textContent.trim() && !$('#description-editor').querySelector('img')) product.description = ''
+    }
+    const result = await api('/api/admin/product-preview', { method: 'POST', body: JSON.stringify({ description: product.description || '' }) })
+    if (version === previewVersion && dialog.open) $('#product-preview-content').innerHTML = productPreviewHtml({ ...product, description: result.description })
+  } catch (error) { if (version === previewVersion && dialog.open) $('#product-preview-error').textContent = error.message }
+}
 function orderUserDetails(order) {
   if (!order.userId) return '<p class="muted">未关联微信用户（历史/测试订单）</p>'
   const user = order.user || {}
@@ -402,6 +428,7 @@ document.addEventListener('click', async event => {
   if (button.dataset.view) setView(button.dataset.view)
   if (button.dataset.close) $('#' + button.dataset.close).close()
   if (button.dataset.edit) editProduct(button.dataset.edit)
+  if (button.hasAttribute('data-product-preview')) previewProduct(button.dataset.productPreview)
   if (button.dataset.order) openOrder(button.dataset.order)
   if (button.dataset.accountEdit) editAccount(Number(button.dataset.accountEdit))
   if (button.dataset.productDelete) deleteProduct(button.dataset.productDelete)
