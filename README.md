@@ -15,7 +15,7 @@ npm ci
 npm start
 ```
 
-数据库连接配置从 `.env` 读取（不提交到仓库）。首次部署请先复制 `.env.example` 为 `.env`，填写自己的 MySQL 地址、账号、密码及数据库名。启动时自动创建缺失的表，保留已有数据；也可单独运行 `npm run init-db`。后台地址 http://127.0.0.1:3100/admin/ ，初始管理员 admin / shiwu123456。首次初始化可通过 ADMIN_PASSWORD 指定密码，已保存的密码不会被环境变量覆盖。
+数据库连接配置从 `.env` 读取（不提交到仓库）。首次部署请先复制 `.env.example` 为 `.env`，填写自己的 MySQL 地址、账号、密码及数据库名。启动时自动创建缺失的表，保留已有数据；也可单独运行 `npm run init-db`。后台地址 http://127.0.0.1:3100/ ，初始管理员 admin / shiwu123456。首次初始化可通过 ADMIN_PASSWORD 指定密码，已保存的密码不会被环境变量覆盖。
 
 - `public/`：后台页面、样式及脚本。
 - `data/`：初次初始化使用的商品数据；不覆盖已有数据库记录。
@@ -39,7 +39,7 @@ BACKEND_URL="http://127.0.0.1:3100"
 
 - `HOST` 是服务监听地址：本机或同机反向代理使用 `127.0.0.1`；需要直接从其他设备访问时使用 `0.0.0.0`。
 - `PORT` 是 Node.js 服务端口。
-- `BACKEND_URL` 是浏览器访问的协议、域名或 IP 及对外端口，不带 `/admin/`。IP 示例为 `http://192.0.2.10:3100`，域名示例为 `https://admin.example.com`。后台入口为该地址加 `/admin/`。
+- `BACKEND_URL` 是浏览器访问的协议、域名或 IP 及对外端口，不带 `/admin/`。IP 示例为 `http://192.0.2.10:3100`，域名示例为 `https://admin.novelbar.site`。后台入口直接使用域名根路径，例如 `https://admin.novelbar.site/`；原 `/admin/` 入口仍兼容。Nginx 将 `location /` 代理到 `http://127.0.0.1:3100` 即可，无需跳转到 `/admin/`。
 
 域名需解析到部署服务器；可由 Nginx 等反向代理终止 HTTPS，也可使用下面的 Node.js HTTPS 配置。域名和证书配置不由 `.env` 自动创建。后台按 BACKEND_URL 校验浏览器请求来源，HTTPS 模式使用 Secure 会话 Cookie。小程序的接口地址在其自身 `utils/api.js` 中配置。
 
