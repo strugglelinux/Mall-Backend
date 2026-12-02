@@ -27,6 +27,18 @@ npm start
 
 后台通过 dotenv 自动读取本目录的 `.env`，从其他目录启动也生效。系统环境变量优先于 `.env`；修改配置后重启服务。新部署可复制 `.env.example` 为 `.env`，填写 MYSQL_HOST、MYSQL_PORT、MYSQL_USER、MYSQL_PASSWORD、MYSQL_DATABASE。密码包含 # 时必须保留引号；`.env` 已忽略提交。PORT 可覆盖端口。
 
+## Ubuntu 后台管理
+
+Ubuntu 服务器已安装 `mall-backend.service` 后，可使用本目录的 `start.sh` 统一管理后台，避免另起 `nohup` 进程占用端口。普通用户运行时会通过 sudo 请求管理员权限。
+
+```sh
+bash start.sh          # 启动后台，已运行时不会重复启动
+bash start.sh restart  # 修改代码或 .env 后重启
+bash start.sh status   # 查看运行状态
+bash start.sh logs     # 实时查看日志，Ctrl+C 退出
+bash start.sh stop     # 停止后台
+```
+
 ## 后台使用域名或 IP
 
 在 `.env` 中配置，修改后重启后台：
