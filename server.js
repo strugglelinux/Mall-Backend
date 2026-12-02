@@ -1,4 +1,6 @@
 const http = require('http')
+const https = require('https')
+const tls = require('tls')
 const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
@@ -17,11 +19,21 @@ function serverConfig(env = process.env) {
   const host = env.HOST || '127.0.0.1', port = Number(env.PORT || 3100)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT 必须为1至65535的整数')
   if (!host.trim() || /[\s/]/.test(host)) throw new Error('HOST 只能填写监听IP或主机名，不能包含协议或路径')
-  const fallback = 'http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + port
+  const certFile = (env.HTTPS_CERT_FILE || '').trim(), keyFile = (env.HTTPS_KEY_FILE || '').trim()
+  if (Boolean(certFile) !== Boolean(keyFile)) throw new Error('HTTPS_CERT_FILE 和 HTTPS_KEY_FILE 必须同时填写')
+  const fallback = (certFile ? 'https://' : 'http://') + (host.includes(':') ? '[' + host + ']' : host) + ':' + port
   let address
   try { address = new URL(env.BACKEND_URL || fallback) } catch (_) { throw new Error('BACKEND_URL 须为完整的 http:// 或 https:// 访问地址') }
   if (!['http:', 'https:'].includes(address.protocol) || address.username || address.password || address.pathname !== '/' || address.search || address.hash) throw new Error('BACKEND_URL 只填写协议、域名或IP及端口，不包含路径、账号或参数')
-  return { host, port, publicUrl: address.origin }
+  if (certFile && address.protocol !== 'https:') throw new Error('启用 HTTPS 证书后，BACKEND_URL 必须使用 https://')
+  const config = { host, port, publicUrl: address.origin }
+  if (certFile) {
+    try {
+      config.tls = { cert: fs.readFileSync(path.resolve(root, certFile)), key: fs.readFileSync(path.resolve(root, keyFile)), minVersion: 'TLSv1.2' }
+      tls.createSecureContext(config.tls)
+    } catch (_) { throw new Error('HTTPS 证书或私钥无法读取、格式错误或不匹配，请检查 HTTPS_CERT_FILE 和 HTTPS_KEY_FILE') }
+  }
+  return config
 }
 
 function brandingConfig(settings = {}) {
@@ -41,7 +53,7 @@ function renderBranding(html, branding) {
 function createServer(options = {}) {
   const branding = brandingConfig(options.branding)
   const publicOrigin = options.publicUrl ? serverConfig({ BACKEND_URL: options.publicUrl }).publicUrl : ''
-  const cookieSecurity = publicOrigin.startsWith('https://') ? '; Secure' : ''
+  const cookieSecurity = options.tls || publicOrigin.startsWith('https://') ? '; Secure' : ''
   const store = options.store || createStore()
   const uploadDirectory = options.uploadDirectory || path.join(__dirname, 'storage', 'uploads')
   const avatarDirectory = options.avatarDirectory || path.join(__dirname, 'storage', 'avatars')
@@ -95,7 +107,7 @@ function createServer(options = {}) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) fail('请求格式不正确')
     return value
   }
-  const server = http.createServer(async (req, res) => {
+  const handler = async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('X-Frame-Options', 'DENY')
     res.setHeader('Referrer-Policy', 'same-origin')
@@ -127,7 +139,7 @@ function createServer(options = {}) {
       if (route.startsWith('/api/admin/')) {
         if (!['GET', 'HEAD'].includes(method)) {
           const origin = req.headers.origin
-          if (origin && origin !== (publicOrigin || 'http://' + req.headers.host)) fail('请求来源不允许', 403)
+          if (origin && origin !== (publicOrigin || (req.socket.encrypted ? 'https://' : 'http://') + req.headers.host)) fail('请求来源不允许', 403)
           if (route !== '/api/admin/login' && (!loggedIn || req.headers['x-csrf-token'] !== session.csrf)) fail('登录失效，请重新登录', 401)
         }
         if (route !== '/api/admin/login' && !loggedIn) fail('请先登录管理后台', 401)
@@ -479,7 +491,8 @@ function createServer(options = {}) {
       if (!error.status) console.error(error.message)
       json(error.status || 500, { message: error.status ? error.message : '服务暂时不可用，请重试' })
     }
-  })
+  }
+  const server = options.tls ? https.createServer(options.tls, handler) : http.createServer(handler)
   server.on('close', () => store.close().catch(error => console.error(error.message)))
   return server
 }
@@ -488,7 +501,7 @@ if (require.main === module) {
   Promise.resolve().then(async () => {
     const config = serverConfig(), branding = brandingConfig()
     await initializeDatabase()
-    const server = createServer({ publicUrl: config.publicUrl, branding })
+    const server = createServer({ publicUrl: config.publicUrl, branding, tls: config.tls })
     server.on('error', error => { console.error('后台启动失败：' + error.message); process.exitCode = 1 })
     server.listen(config.port, config.host, () => console.log(branding.name + '管理后台（MySQL）' + config.publicUrl + '/admin/'))
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close())
