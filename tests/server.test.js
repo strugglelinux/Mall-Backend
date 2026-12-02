@@ -84,6 +84,13 @@ async function run() {
   await initializeDatabase({ config, source: file })
   assert(!(await request('/api/admin/categories')).data.categories.some(item => item.id === empty.id))
   let catalog = (await request('/api/admin/products')).data
+  const previewCount = catalog.products.length
+  assert.strictEqual((await request('/api/admin/product-preview', 'POST', { description: '预览内容' }, {}, false)).status, 401)
+  const preview = await request('/api/admin/product-preview', 'POST', { description: '<h2>未保存详情</h2><img src="/assets/cup.png" onerror="bad()"><script>bad()</script>' })
+  assert.strictEqual(preview.status, 200); assert(preview.data.description.includes('<h2>未保存详情</h2>')); assert(preview.data.description.includes('/assets/cup.png')); assert(!preview.data.description.includes('bad()'))
+  assert.strictEqual((await request('/api/admin/product-preview', 'POST', { description: '' })).status, 200)
+  assert.strictEqual((await request('/api/admin/product-preview', 'POST', { description: '<img src="https://external.test/a.png">' })).status, 400)
+  assert.strictEqual((await request('/api/admin/products')).data.products.length, previewCount)
   assert.strictEqual(catalog.products.length, 16)
   assert.strictEqual((await request('/api/admin/products?keyword=' + encodeURIComponent('不存在的筛选商品'))).data.products.length, 0)
   const filterCup = await store.getProduct('cup')
